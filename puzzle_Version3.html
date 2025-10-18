@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Puzzle interactif</title>
+<style>
+  :root{
+    --size: 560px;
+    --gap: 2px;
+  }
+  body{font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:#f3f4f6; color:#111; display:flex; align-items:flex-start; justify-content:center; padding:28px;}
+  .app{width:calc(var(--size) + 240px); max-width:100%; display:flex; gap:20px;}
+  .left{width:var(--size);}
+  .controls{background:#fff; border-radius:12px; padding:12px; box-shadow:0 6px 18px rgba(0,0,0,.08);}
+  .buttons{display:flex; gap:8px; margin-bottom:10px;}
+  button{cursor:pointer; padding:8px 12px; border-radius:8px; border:1px solid #ddd; background:#fff;}
+  button.active{background:#0ea5a4;color:white;border-color:transparent;}
+  .option-bar{margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;}
+  .hidden{display:none;}
+  .label{font-size:13px; color:#555; margin-bottom:6px;}
+  .puzzle-wrap{width:100%; background:#e6eef0; padding:10px; border-radius:10px; display:flex; align-items:center; justify-content:center; min-height:calc(var(--size));}
+  .puzzle{position:relative; width:var(--size); height:var(--size); background:#ddd; border-radius:6px; overflow:hidden; box-shadow: inset 0 2px 8px rgba(0,0,0,.06);}
+  .tile{
+    position:absolute; box-sizing:border-box; border:1px solid rgba(255,255,255,.3);
+    cursor:grab; user-select:none;
+    display:flex; align-items:center; justify-content:center; font-weight:600; color:rgba(255,255,255,.4);
+  }
+  .tile.dragging{opacity:.6; cursor:grabbing;}
+  .info{margin-top:8px; font-size:14px; color:#0f172a;}
+  .right{width:220px;}
+  .preview{background:#fff; border-radius:10px; padding:10px; box-shadow:0 6px 18px rgba(0,0,0,.06);}
+  .img-choices{display:flex; flex-direction:column; gap:8px; margin-top:8px;}
+  .img-choices button{display:flex; gap:8px; align-items:center;}
+  .thumb{width:40px;height:28px;border-radius:6px;display:inline-block; background-size:cover; background-position:center; flex-shrink:0; border:1px solid #ddd;}
+  .message{margin-top:8px; font-weight:700; color:green;}
+  .small{font-size:13px;color:#6b7280;}
+  .controls-footer{display:flex; gap:8px; margin-top:8px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="left">
+    <div class="controls">
+      <div class="buttons">
+        <button id="piecesBtn">PIECES</button>
+        <button id="imageBtn">IMAGE</button>
+        <button id="mixBtn" title="Remélanger">Remélanger</button>
+        <button id="resetBtn" title="Réinitialiser">Reset</button>
+      </div>
+
+      <div id="piecesOptions" class="hidden">
+        <div class="label">CHOISIS UN NOMBRE DE PIECE</div>
+        <div class="option-bar" id="pieceNumbers">
+          <button data-count="10">10</button>
+          <button data-count="50">50</button>
+          <button data-count="100">100</button>
+          <button data-count="150">150</button>
+          <button data-count="200">200</button>
+        </div>
+      </div>
+
+      <div id="imageOptions" class="hidden">
+        <div class="label">CHOISIS UNE IMAGE</div>
+        <div class="img-choices">
+          <button data-image="fleur"><span class="thumb" id="thumb-fleur"></span> FLEUR</button>
+          <button data-image="maison"><span class="thumb" id="thumb-maison"></span> MAISON</button>
+          <button data-image="hopital"><span class="thumb" id="thumb-hopital"></span> HOPITAL</button>
+          <button data-image="voiture"><span class="thumb" id="thumb-voiture"></span> VOITURE</button>
+        </div>
+      </div>
+
+      <div class="controls-footer small">Tip: glisser-déposer une pièce sur une autre pour échanger.</div>
+    </div>
+
+    <div class="puzzle-wrap" style="margin-top:12px;">
+      <div class="puzzle" id="puzzle" aria-label="Zone de puzzle"></div>
+    </div>
+    <div class="info">
+      <div id="status" class="small">Choisis d'abord une image et un nombre de pièces.</div>
+      <div id="win" class="message hidden">Bravo — puzzle terminé ! 🎉</div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="preview">
+      <div style="font-weight:700;">Aperçu</div>
+      <div style="margin-top:8px;" id="previewBox">Aucune image sélectionnée</div>
+    </div>
+    <div style="margin-top:12px; font-size:13px;" class="small">
+      Ce puzzle découpe l'image choisie en tuiles (grid). Les images sont des SVG intégrés.
+    </div>
+  </div>
+</div>
+
+<script>
+const IMAGES = {
+  fleur: {
+    name: "Fleur",
+    data: `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' viewBox='0 0 800 800'><rect width='100%' height='100%' fill='%23FEF3C7'/><g transform='translate(400,400)'><circle r='120' fill='%23F59E0B'/><g fill='%23FB7185' transform='scale(1.6)'><ellipse rx='200' ry='60' transform='rotate(0)'/><ellipse rx='200' ry='60' transform='rotate(72)'/><ellipse rx='200' ry='60' transform='rotate(144)'/><ellipse rx='200' ry='60' transform='rotate(216)'/><ellipse rx='200' ry='60' transform='rotate(288)'/></g><rect x='-12' y='120' width='24' height='300' fill='%232F855A' rx='6'/></g></svg>`
+  },
+  maison: {
+    name: "Maison",
+    data: `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' viewBox='0 0 800 800'><rect width='100%' height='100%' fill='%23DBEAFE'/><g transform='translate(160,220) scale(0.8)'><rect x='80' y='180' width='480' height='360' rx='18' fill='%23F97316'/><polygon points='40,180 400,40 760,180' fill='%232B6CB0'/><rect x='300' y='300' width='140' height='240' fill='%23FFF'/><rect x='460' y='340' width='80' height='80' fill='%23BFDBFE'/></g></svg>`
+  },
+  hopital: {
+    name: "Hopital",
+    data: `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' viewBox='0 0 800 800'><rect width='100%' height='100%' fill='%23F0F9FF'/><rect x='140' y='220' width='520' height='360' rx='12' fill='%23EEF2FF'/><rect x='300' y='300' width='200' height='200' fill='%23EFF6FF'/><rect x='360' y='340' width='80' height='120' fill='%230EA5A4'/><g transform='translate(360,240)'><rect x='-40' y='-40' width='160' height='80' fill='%23fff'/><rect x='-10' y='-10' width='40' height='60' fill='%230ea5a4'/><rect x='50' y='-10' width='40' height='60' fill='%230ea5a4'/></g><g transform='translate(400,380)'><rect x='-30' y='-80' width='60' height='160' fill='%23ef4444'/><rect x='-80' y='-30' width='160' height='60' fill='%23ef4444'/></g></svg>`
+  },
+  voiture: {
+    name: "Voiture",
+    data: `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='800' height='800' viewBox='0 0 800 800'><rect width='100%' height='100%' fill='%23FEF3F2'/><rect x='120' y='340' width='560' height='160' rx='24' fill='%2360A5FA'/><rect x='180' y='280' width='440' height='120' rx='40' fill='%235B21B6'/><circle cx='260' cy='540' r='48' fill='%23111'/><circle cx='540' cy='540' r='48' fill='%23111'/><circle cx='260' cy='540' r='28' fill='%23fff'/><circle cx='540' cy='540' r='28' fill='%23fff'/></svg>`
+  }
+};
+document.getElementById('thumb-fleur').style.backgroundImage = `url("${IMAGES.fleur.data}")`;
+document.getElementById('thumb-maison').style.backgroundImage = `url("${IMAGES.maison.data}")`;
+document.getElementById('thumb-hopital').style.backgroundImage = `url("${IMAGES.hopital.data}")`;
+document.getElementById('thumb-voiture').style.backgroundImage = `url("${IMAGES.voiture.data}")`;
+
+const piecesBtn = document.getElementById('piecesBtn');
+const imageBtn = document.getElementById('imageBtn');
+const piecesOptions = document.getElementById('piecesOptions');
+const imageOptions = document.getElementById('imageOptions');
+const pieceNumbers = document.getElementById('pieceNumbers');
+const puzzleEl = document.getElementById('puzzle');
+const previewBox = document.getElementById('previewBox');
+const status = document.getElementById('status');
+const win = document.getElementById('win');
+const mixBtn = document.getElementById('mixBtn');
+const resetBtn = document.getElementById('resetBtn');
+
+let selectedCount = null;
+let selectedImageKey = null;
+let tiles = [];
+let cols = 1, rows = 1;
+let tileW = 0, tileH = 0;
+
+piecesBtn.addEventListener('click', ()=> {
+  piecesOptions.classList.toggle('hidden');
+  imageOptions.classList.add('hidden');
+});
+imageBtn.addEventListener('click', ()=> {
+  imageOptions.classList.toggle('hidden');
+  piecesOptions.classList.add('hidden');
+});
+
+pieceNumbers.addEventListener('click', (e)=>{
+  const b = e.target.closest('button[data-count]');
+  if(!b) return;
+  selectedCount = parseInt(b.dataset.count,10);
+  pieceNumbers.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  status.textContent = `Nombre de pièces choisi : ${selectedCount}. Choisis une image.`;
+  tryInitPuzzle();
+});
+
+document.querySelectorAll('.img-choices button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const key = btn.dataset.image;
+    selectedImageKey = key;
+    previewBox.innerHTML = `<div style="width:100%;height:220px;border-radius:8px;background-image:url('${IMAGES[key].data}'); background-size:cover; background-position:center;"></div><div style="margin-top:8px;font-weight:600">${IMAGES[key].name}</div>`;
+    status.textContent = `Image choisie: ${IMAGES[key].name}. Choisis le nombre de pièces.`;
+    document.querySelectorAll('.img-choices button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    tryInitPuzzle();
+  });
+});
+
+mixBtn.addEventListener('click', ()=> {
+  if(!selectedImageKey || !selectedCount) {
+    alert('Choisis d\'abord image et nombre de pièces');
+    return;
+  }
+  shuffleAndRender();
+});
+
+resetBtn.addEventListener('click', ()=> {
+  selectedCount = null; selectedImageKey = null;
+  piecesOptions.classList.add('hidden'); imageOptions.classList.add('hidden');
+  pieceNumbers.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.img-choices button').forEach(x=>x.classList.remove('active'));
+  previewBox.innerHTML = 'Aucune image sélectionnée';
+  puzzleEl.innerHTML = '';
+  status.textContent = 'Choisis d\'abord une image et un nombre de pièces.';
+  win.classList.add('hidden');
+});
+
+function tryInitPuzzle(){
+  if(!selectedImageKey || !selectedCount) return;
+  createPuzzle(selectedImageKey, selectedCount);
+}
+
+function createPuzzle(imageKey, count){
+  win.classList.add('hidden');
+  puzzleEl.innerHTML = '';
+  tiles = [];
+  cols = Math.ceil(Math.sqrt(count));
+  rows = Math.ceil(count / cols);
+  const total = rows * cols;
+  const size = puzzleEl.clientWidth;
+  tileW = Math.floor(size / cols);
+  tileH = Math.floor(size / rows);
+  puzzleEl.style.width = `${tileW * cols}px`;
+  puzzleEl.style.height = `${tileH * rows}px`;
+  const bgUrl = IMAGES[imageKey].data;
+  const bgSizeX = cols * 100;
+  const bgSizeY = rows * 100;
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const idx = r*cols + c;
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.style.width = `${tileW - 2}px`;
+      tile.style.height = `${tileH - 2}px`;
+      tile.style.left = `${c * tileW}px`;
+      tile.style.top = `${r * tileH}px`;
+      tile.style.backgroundImage = `url("${bgUrl}")`;
+      tile.style.backgroundSize = `${bgSizeX}% ${bgSizeY}%`;
+      const posX = (cols>1) ? (c / (cols - 1)) * 100 : 0;
+      const posY = (rows>1) ? (r / (rows - 1)) * 100 : 0;
+      tile.style.backgroundPosition = `${posX}% ${posY}%`;
+      tile.setAttribute('draggable','true');
+      tile.dataset.correctIndex = idx.toString();
+      tile.dataset.currentIndex = idx.toString();
+      tile.textContent = '';
+      tile.addEventListener('dragstart', onDragStart);
+      tile.addEventListener('dragend', onDragEnd);
+      tile.addEventListener('dragover', onDragOver);
+      tile.addEventListener('drop', onDrop);
+      puzzleEl.appendChild(tile);
+      tiles.push(tile);
+    }
+  }
+  if(total > count) {
+    for(let i=count;i<total;i++){
+      tiles[i].style.opacity = '0.0';
+      tiles[i].dataset.hidden = '1';
+    }
+  }
+  shuffleAndRender();
+}
+
+function shuffleAndRender(){
+  const positions = tiles.map((t,i)=>i);
+  for(let i=positions.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [positions[i],positions[j]] = [positions[j],positions[i]];
+  }
+  positions.forEach((pos,slot)=> {
+    const t = tiles[pos];
+    t.dataset.currentIndex = slot.toString();
+    const col = slot % cols;
+    const row = Math.floor(slot / cols);
+    t.style.left = `${col * tileW}px`;
+    t.style.top = `${row * tileH}px`;
+  });
+  status.textContent = 'Puzzle mélangé. Essaie de reconstituer l\'image !';
+  checkWin();
+}
+
+let dragSource = null;
+function onDragStart(e){
+  dragSource = e.currentTarget;
+  e.dataTransfer.setData('text/plain','swap');
+  e.currentTarget.classList.add('dragging');
+}
+function onDragEnd(e){
+  if(e.currentTarget) e.currentTarget.classList.remove('dragging');
+}
+function onDragOver(e){
+  e.preventDefault();
+}
+function onDrop(e){
+  e.preventDefault();
+  const dest = e.currentTarget;
+  if(!dragSource || dragSource === dest) return;
+  const aIndex = parseInt(dragSource.dataset.currentIndex,10);
+  const bIndex = parseInt(dest.dataset.currentIndex,10);
+  dragSource.dataset.currentIndex = bIndex.toString();
+  dest.dataset.currentIndex = aIndex.toString();
+  const aLeft = dest.style.left;
+  const aTop = dest.style.top;
+  const bLeft = dragSource.style.left;
+  const bTop = dragSource.style.top;
+  dest.style.left = bLeft;
+  dest.style.top = bTop;
+  dragSource.style.left = aLeft;
+  dragSource.style.top = aTop;
+  setTimeout(checkWin, 50);
+}
+
+function checkWin(){
+  let solved = true;
+  for(const t of tiles){
+    if(t.dataset.hidden === '1') continue;
+    if(t.dataset.currentIndex !== t.dataset.correctIndex){
+      solved = false; break;
+    }
+  }
+  if(solved){
+    win.classList.remove('hidden');
+    status.textContent = 'Félicitations ! Tu as reconstitué l\'image.';
+  } else {
+    win.classList.add('hidden');
+  }
+}
+
+puzzleEl.addEventListener('dragstart', e=>{
+  e.dataTransfer.setData('text/plain','');
+});
+
+window.addEventListener('resize', ()=> {
+  if(selectedImageKey && selectedCount) createPuzzle(selectedImageKey, selectedCount);
+});
+</script>
+</body>
+</html>
